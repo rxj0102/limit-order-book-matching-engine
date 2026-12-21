@@ -192,6 +192,19 @@ def test_engine_reject_is_data_not_exception():
     assert e.stats()["rejects"]["PriceOutOfBand"] == 1
 
 
+def test_self_trade_prevention_cancels_the_incoming_order():
+    cfg = core.BookConfig(tick_size=1, base_price=0, num_levels=1024, max_orders=1024,
+                          self_trade=core.SelfTradePolicy.CancelNewest)
+    assert cfg.to_dict()["self_trade"] == core.SelfTradePolicy.CancelNewest
+    e = core.Engine(cfg)
+    e.submit(1, core.Side.Ask, 100, 5, owner=3)
+    e.drain_events()
+    e.submit(2, core.Side.Bid, 100, 7, owner=3)
+    ev = e.drain_events()
+    assert len(ev) == 2 and ev["qty"][1] == 7
+    assert ev["reason"][1] == int(core.CancelReason.SelfTradePrevention)
+
+
 def test_replay_adapter_owner_rules():
     e = make_engine()
     a = e.replay_adapter()

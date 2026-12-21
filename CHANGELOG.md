@@ -4,6 +4,11 @@ Format follows Keep a Changelog. Versions follow Semantic Versioning once a rele
 
 ## [Unreleased]
 
+### Self-trade prevention
+- `SelfTradePolicy::CancelNewest`: an incoming order stops at the first resting order of its own owner and its remainder is cancelled with the new reason `SelfTradePrevention`. Covers every order type and modify, and FOK counts only the quantity ahead of the own order. `Allow` stays the default and its behaviour is unchanged.
+- The reference book implements the rule separately. Three differential scenarios, six unit tests, three mutants, a fuzz input bit and a Python test cover it.
+- Fixed: LIMITATIONS.md and the README benchmark section still said that no real market data had been used.
+
 ### Real data: one Nasdaq ITCH day
 - Replayed 2019-12-30 from Nasdaq's public server: every frame decodes, and the top of book of AAPL, MSFT, AMZN, TSLA and QQQ matches an independent Python reconstruction at all 2.6 million changes (docs/results/itch_2019-12-30.md).
 - Fixed: the automatic price band was centred on the midpoint of all add prices, which real far away orders (0.0001 dollars to nearly 200,000 dollars) moved to about 99,700 dollars, so every real order was rejected. When the range does not fit, the band is now centred on the median add price (`scan_price_median`, `base_price_around`, also in the Python helper).

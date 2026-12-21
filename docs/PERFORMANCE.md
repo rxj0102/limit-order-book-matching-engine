@@ -1,6 +1,6 @@
 # Performance
 
-Every number in this file is a VM measurement: a KVM guest on a shared host, 4 vCPUs, no isolated cores, no control over the frequency governor. Every workload is SYNTHETIC. No real market data was available (the data hosts are blocked in the environment this was built in), so nothing here describes behavior on a real feed. No number is a single run: each is a median with its range over many repetitions, taken in interleaved rounds. Treat absolute values as indicative of this VM only, and trust ratios and orderings more than levels. A bare metal rerun is listed as a TODO at the end, with exact instructions.
+Every number in this file is a VM measurement: a KVM guest on a shared host, 4 vCPUs, no isolated cores, no control over the frequency governor. Every workload is SYNTHETIC. The benchmarks do not use the real Nasdaq day in docs/results/itch_2019-12-30.md, so nothing here describes behavior on a real feed. No number is a single run: each is a median with its range over many repetitions, taken in interleaved rounds. Treat absolute values as indicative of this VM only, and trust ratios and orderings more than levels. A bare metal rerun is listed as a TODO at the end, with exact instructions.
 
 ## 1. Environment
 
@@ -277,3 +277,16 @@ Then compare: with isolated cores the tail columns should lose most of the flagg
     # A/A noise floor: pass the same binary twice, for example A=build/bench/bench/bench_book B=build/bench/bench/bench_book
 
 `bench_book` prints the equivalence check result at start-up. `LOBKIT_BENCH_CPU` selects the pinned vCPU. `--no-equivalence-check` skips the check for repeated runs.
+
+## Cost of the self-trade policy check
+
+`CancelNewest` adds one test per resting order in the matching loop, also when the policy is `Allow`. Engine throughput before and after the change, policy `Allow`, medians of 6 interleaved runs on a shared 2 vCPU VM (a different machine from the tables above):
+
+| Scenario | Before, M ops/s | After, M ops/s | Ratio |
+|---|---|---|---|
+| add | 17.62 [14.81, 20.25] | 16.39 | 0.93 |
+| match 1 level | 6.65 [5.34, 10.01] | 6.20 | 0.93 |
+| match 4 levels | 2.19 [1.84, 2.82] | 2.11 | 0.97 |
+| mixed | 14.94 [13.52, 16.34] | 14.56 | 0.97 |
+
+Each difference is well inside the noise of a row, but all four point the same way, so a slowdown of a few percent cannot be ruled out. The add scenario never enters the changed loop, which suggests that at least part of it is noise or code layout. Not investigated further.

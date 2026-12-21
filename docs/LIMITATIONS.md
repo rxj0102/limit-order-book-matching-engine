@@ -2,7 +2,7 @@
 
 Every limitation stated anywhere in this repository, in one place, grouped by what it affects. Each item points at the document that holds the detail. If another document and this one disagree, that is a bug in one of them; please open an issue.
 
-Two sentences summarize the project state. Everything has been checked against a reference that shares an author with the engine, and nothing has been checked against real exchange data. Every simulator, Python analysis and benchmark result so far comes from SYNTHETIC data, and every timing is a VM measurement.
+Two sentences summarize the project state. The matching rules have been checked only against a reference that shares an author with the engine, and book reconstruction has been checked on one real Nasdaq day for five stocks (section 3). Every simulator, Python analysis and benchmark result so far comes from SYNTHETIC data, and every timing is a VM measurement.
 
 ## 1. What the project is not
 
@@ -14,7 +14,7 @@ Two sentences summarize the project state. Everything has been checked against a
 
 - The matching semantics are the documented intent, not a validated model of any venue. The reference book used for differential testing and the engine were written by the same author from the same document, so a misreading of the rules would be in both. (TESTING.md, MATCHING_RULES.md)
 - Not supported: hidden or iceberg orders, auctions and crosses, stop orders, pegged orders, odd lots, minimum quantities, pro-rata allocation, self-match prevention groups. (DESIGN.md section 1, SIMULATOR.md section 8)
-- Self-trade policy: only Allow is implemented. A self-trade executes and is flagged. CancelNewest is reserved and not built. (MATCHING_RULES.md section 6)
+- Self-trade policies: Allow (default) and CancelNewest. Cancel oldest, cancel both and decrement are not built. The policy is per book, not per owner, and an order carries one owner id rather than a separate prevention group. (MATCHING_RULES.md section 6)
 - The price band is fixed at construction (default 65,536 ticks). A price outside it is rejected and counted. There is no recentering, so a feed with a wide intraday range or erroneous prints needs a larger band. (DESIGN.md section 3.2)
 - The order pool is fixed (default 1,048,576 orders). When it is full a resting order is rejected with PoolExhausted, and this is checked before matching, so an order that would have matched completely is also rejected. (MATCHING_RULES.md section 2)
 - The engine does not remember dead ids: a caller may reuse the id of a filled or cancelled order. A feed that reuses ids while the order is still live is rejected as a duplicate. (MATCHING_RULES.md section 1)
@@ -84,7 +84,7 @@ Two sentences summarize the project state. Everything has been checked against a
 
 ## 7. Verification
 
-- The differential test, the mutation tool and the fuzz targets are by the same author as the engine. The mutation tool is a fixed list of 28 hand written mutants (26 killed, 2 equivalent), not a full mutation analysis, and it is run by hand. (TESTING.md)
+- The differential test, the mutation tool and the fuzz targets are by the same author as the engine. The mutation tool is a fixed list of 31 hand written mutants (29 killed, 2 equivalent), not a full mutation analysis, and it is run by hand. (TESTING.md)
 - Fuzzing was run for minutes per target, not hours. No crash was found on the explored inputs, which is not a proof of absence. (TESTING.md)
 - Coverage is line and branch coverage, which shows that code ran, not that its behavior was checked. Python code, benchmarks, tools and fuzz targets are not measured. (TESTING.md)
 - Tested on Linux x86-64 with GCC 13.3 and Clang 18.1 only. No macOS, no Windows, no ARM. The benchmark timer uses rdtsc and falls back to a plain clock off x86-64, untested.

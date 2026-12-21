@@ -61,6 +61,8 @@ const char* to_string(CancelReason r) noexcept {
       return "FeedReduce";
     case CancelReason::FeedDelete:
       return "FeedDelete";
+    case CancelReason::SelfTradePrevention:
+      return "SelfTradePrevention";
   }
   return "?";
 }

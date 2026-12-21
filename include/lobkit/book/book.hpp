@@ -72,9 +72,16 @@ class Book {
     const OwnerId owner = o.owner;
     remove_order(oi);
     emit(EventType::Modify, m.ts, m.id, 0, m.new_price, m.new_qty, side, 0, 0);
-    const Qty rem = match(side, owner, m.id, idx, m.new_qty, m.ts);
+    bool self_blocked = false;
+    const Qty rem = match(side, owner, m.id, idx, m.new_qty, m.ts, self_blocked);
+    if (rem == 0) return;
+    if (self_blocked) {
+      emit(EventType::Cancel, m.ts, m.id, 0, m.new_price, rem, side,
+           static_cast<std::uint8_t>(CancelReason::SelfTradePrevention), 0);
+      return;
+    }
     // Cannot fail: remove_order above freed a pool slot.
-    if (rem > 0) rest(m.id, side, owner, idx, rem);
+    rest(m.id, side, owner, idx, rem);
   }
 
   // ---- Replay adapter operations (feed owner) ----------------------------
@@ -313,15 +320,19 @@ class Book {
       reject(o.ts, o.id, RejectReason::PostOnlyWouldCross, o.side, o.price, o.qty);
       return 0;
     }
-    if (o.type == OrderType::Fok && available(o.side, idx, o.qty) < o.qty) {
+    if (o.type == OrderType::Fok && fok_available(o.side, o.owner, idx, o.qty) < o.qty) {
       reject(o.ts, o.id, RejectReason::FokNotFillable, o.side, o.price, o.qty);
       return 0;
     }
 
     emit(EventType::Ack, o.ts, o.id, 0, o.type == OrderType::Market ? 0 : o.price, o.qty, o.side,
          static_cast<std::uint8_t>(o.type), 0);
-    const Qty rem = match(o.side, o.owner, o.id, idx, o.qty, o.ts);
-    if (rem > 0) {
+    bool self_blocked = false;
+    const Qty rem = match(o.side, o.owner, o.id, idx, o.qty, o.ts, self_blocked);
+    if (self_blocked) {
+      emit(EventType::Cancel, o.ts, o.id, 0, o.type == OrderType::Market ? 0 : o.price, rem, o.side,
+           static_cast<std::uint8_t>(CancelReason::SelfTradePrevention), 0);
+    } else if (rem > 0) {
       switch (o.type) {
         case OrderType::Limit:
         case OrderType::PostOnly:
@@ -363,9 +374,39 @@ class Book {
     return sum;
   }
 
+  bool prevents_self_trade(OwnerId taker) const noexcept {
+    return taker != kFeedOwner && cfg_.self_trade == SelfTradePolicy::CancelNewest;
+  }
+
+  // What a FOK order of this owner could fill. Under CancelNewest the order would
+  // stop at the first resting order of the same owner, so only the quantity ahead of
+  // that order counts and the queues have to be walked.
+  std::uint64_t fok_available(Side side, OwnerId owner, Index idx, Qty need) const noexcept {
+    if (!prevents_self_trade(owner)) return available(side, idx, need);
+    std::uint64_t sum = 0;
+    const bool buy = side == Side::Bid;
+    Index l = buy ? best_ask_ : best_bid_;
+    while (l != kNil && (buy ? l <= idx : l >= idx)) {
+      for (Index c = levels_[l].head; c != kNil; c = pool_[c].next) {
+        if (sum >= need || pool_[c].owner == owner) return sum;
+        sum += pool_[c].qty;
+      }
+      if (buy) {
+        l = asks_.next_at_or_above(l + 1);
+      } else {
+        l = l == 0 ? kNil : bids_.prev_at_or_below(l - 1);
+      }
+    }
+    return sum;
+  }
+
   // Matches the incoming order against the opposite side and returns the
   // unfilled remainder. limit == kNil means no price limit (market order).
-  Qty match(Side side, OwnerId owner, OrderId id, Index limit, Qty qty, Timestamp ts) noexcept {
+  // self_blocked is set if matching stopped at a resting order of the same owner
+  // (CancelNewest); the caller then cancels the remainder.
+  Qty match(Side side, OwnerId owner, OrderId id, Index limit, Qty qty, Timestamp ts,
+            bool& self_blocked) noexcept {
+    const bool prevent = prevents_self_trade(owner);
     const bool buy = side == Side::Bid;
     while (qty > 0) {
       const Index lvl_idx = buy ? best_ask_ : best_bid_;
@@ -376,6 +417,10 @@ class Book {
       while (qty > 0 && lvl.head != kNil) {
         const Index mi = lvl.head;
         Order& m = pool_[mi];
+        if (prevent && owner == m.owner) {
+          self_blocked = true;
+          return qty;
+        }
         const Qty fill = std::min(qty, m.qty);
         std::uint8_t flags = 0;
         if (owner != kFeedOwner && owner == m.owner) flags |= kTradeSelf;

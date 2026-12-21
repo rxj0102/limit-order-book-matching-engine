@@ -196,7 +196,7 @@ std::int64_t checked_i64(sim::Money2 v, const char* what) {
 // ---- configuration classes with keyword constructors -----------------------------------------
 
 // clang-format off
-#define BOOK_FIELDS(X) X(tick_size) X(base_price) X(num_levels) X(max_orders)
+#define BOOK_FIELDS(X) X(tick_size) X(base_price) X(num_levels) X(max_orders) X(self_trade)
 #define SIMCFG_FIELDS(X) \
   X(submit_latency_ns)   \
   X(ack_latency_ns) X(md_latency_ns) X(maker_fee) X(taker_fee) X(sample_interval_ns) X(record_fills)
@@ -361,12 +361,16 @@ PYBIND11_MODULE(_core, m) {
     for (std::uint8_t i = 1; i < static_cast<std::uint8_t>(RejectReason::kCount); ++i)
       e.value(to_string(static_cast<RejectReason>(i)), static_cast<RejectReason>(i));
   }
+  py::enum_<SelfTradePolicy>(m, "SelfTradePolicy")
+      .value("Allow", SelfTradePolicy::Allow)
+      .value("CancelNewest", SelfTradePolicy::CancelNewest);
   py::enum_<CancelReason>(m, "CancelReason")
       .value("UserRequest", CancelReason::UserRequest)
       .value("IocRemainder", CancelReason::IocRemainder)
       .value("MarketRemainder", CancelReason::MarketRemainder)
       .value("FeedReduce", CancelReason::FeedReduce)
-      .value("FeedDelete", CancelReason::FeedDelete);
+      .value("FeedDelete", CancelReason::FeedDelete)
+      .value("SelfTradePrevention", CancelReason::SelfTradePrevention);
 
   // ---- dtypes exposed so callers can build arrays
   // -------------------------------------------------

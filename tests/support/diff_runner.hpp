@@ -75,7 +75,9 @@ struct DiffResult {
   std::string message;  // first divergence, empty when ok
   std::uint64_t events = 0;
   std::uint64_t trades = 0;
-  std::uint64_t ext_trades = 0;  // trades with an external taker (feed executes)
+  std::uint64_t self_trades = 0;     // trades flagged kTradeSelf
+  std::uint64_t self_prevented = 0;  // cancels with reason SelfTradePrevention
+  std::uint64_t ext_trades = 0;      // trades with an external taker (feed executes)
   BookStats stats;
 };
 
@@ -158,6 +160,10 @@ inline DiffResult run_differential(const BookConfig& cfg, const std::vector<Op>&
       if (e.type == EventType::Trade) {
         ++res.trades;
         if (e.flags & kTradeExternalTaker) ++res.ext_trades;
+        if (e.flags & kTradeSelf) ++res.self_trades;
+      } else if (e.type == EventType::Cancel &&
+                 e.reason == static_cast<std::uint8_t>(CancelReason::SelfTradePrevention)) {
+        ++res.self_prevented;
       }
     eng.sink().events.clear();
     ref.events.clear();

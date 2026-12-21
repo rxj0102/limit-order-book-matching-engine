@@ -126,7 +126,7 @@ Order types: limit (GTC), market, IOC, FOK, post-only.
 - Cancel: by id. Cancel of an unknown, filled, or already cancelled id yields `Reject(UnknownOrderId)`.
 - Zero quantity: `Reject(InvalidQty)`.
 - Modify: a new quantity not greater than the current one at the same price keeps queue position (in-place reduction; an equal quantity is a no-op that keeps priority). Any price change or quantity increase is cancel-and-replace, keeps the order id, and moves the order to the back of the queue at the new price. A modify that would cross follows normal limit-order matching after the replace. This is the conservative convention and is the one most exchanges use for size increases; it is documented as a choice, not a universal.
-- Self-trade: a config enum `SelfTradePolicy`. v0.1 implements `Allow` only: self-trades execute and the Trade event carries a self-trade flag (both owners equal and non-zero; owner 0 means the feed and is never a self-trade). `CancelNewest` is reserved for a later release. The market maker avoids crossing its own quotes at the strategy level, not in the engine.
+- Self-trade: a config enum `SelfTradePolicy`. `Allow` (default): self-trades execute and the Trade event carries a self-trade flag (both owners equal and non-zero; owner 0 means the feed and is never a self-trade). `CancelNewest`: what is left of the incoming order is cancelled when it reaches an order of its own owner (MATCHING_RULES.md section 6). The market maker avoids crossing its own quotes at the strategy level, not in the engine.
 
 ## 5. Memory layout summary
 
@@ -244,7 +244,7 @@ Implemented in include/lobkit/sim and src/sim, documented in SIMULATOR.md. As pl
 
 1. Dependencies: GoogleTest, Google Benchmark, pybind11 approved. System packages are preferred when found, otherwise CMake FetchContent at pinned commit SHAs. Python related dependencies (pybind11, numpy, matplotlib, pytest) sit behind a CMake option, and the core builds and tests without them.
 2. Name stays lobkit.
-3. Self-trade is a config enum, Allow by default, CancelNewest later. The engine allows and flags. The market maker guards against crossing its own quotes at the strategy level.
+3. Self-trade is a config enum, Allow by default, CancelNewest optional. By default the engine allows and flags. The market maker guards against crossing its own quotes at the strategy level.
 4. Public API is `Engine<Sink>` plus a separate `ReplayAdapter<Sink>`. Both operate on the same Book structures and use the same invariant checker.
 5. Layout is include/lobkit/{book,infra,md,sim} with matching src/{book,infra,md,sim}.
 6. Price band 65536 levels and pool 1M orders are defaults, both configurable.

@@ -12,7 +12,7 @@ The coverage badge is a static value (line coverage of include/lobkit/book and s
 
 | Claim | State |
 |---|---|
-| Engine behavior matches the documented rules | Verified against a reference book written by the same author from the same specification (differential test, millions of random operations per run, byte-for-byte event comparison), with a hand written mutation check (28 mutants, 26 killed, 2 equivalent), libFuzzer targets (minutes per target, no crash found), invariant checks, and ASan, UBSan and TSan runs. This shows consistency with the documented rules. It does not show that the rules match any real venue. |
+| Engine behavior matches the documented rules | Verified against a reference book written by the same author from the same specification (differential test, millions of random operations per run, byte-for-byte event comparison), with a hand written mutation check (31 mutants, 29 killed, 2 equivalent), libFuzzer targets (minutes per target, no crash found), invariant checks, and ASan, UBSan and TSan runs. This shows consistency with the documented rules. It does not show that the rules match any real venue. |
 | Reconstruction of real market data | ITCH: verified on a full Nasdaq day (2019-12-30). All 268.7 million frames decode without an error, and for AAPL, MSFT, AMZN, TSLA and QQQ the best bid, best ask and their sizes after every change (2.6 million changes in all) are identical to an independent Python reconstruction (docs/results/itch_2019-12-30.md). LOBSTER: NOT VERIFIED; the free samples now sit behind a terms page that a script cannot pass. |
 | Strategy simulator results | Synthetic data only. Nothing is evidence that any strategy is profitable. The fill model is an approximation (docs/SIMULATOR.md). |
 | Performance numbers | VM measurements on synthetic workloads. See the benchmark section and docs/PERFORMANCE.md. |
@@ -60,7 +60,7 @@ The third command replays a committed 1,000 message synthetic file through the s
 
 ## Benchmarks
 
-All numbers are VM measurements (a KVM guest, 4 vCPUs, Intel Xeon at 2.10 GHz, GCC 13.3 at -O3, no isolated cores, no frequency control) on SYNTHETIC workloads. No real market data was available. Cells are medians over 20 repetitions taken in interleaved rounds, with the min to max range for throughput. The noise floor measured by running one binary against itself is about 20 percent in the median of a single row, so differences smaller than that mean nothing, and absolute values describe this VM only. Both books produced byte-identical event streams on every scenario before any number was taken.
+All numbers are VM measurements (a KVM guest, 4 vCPUs, Intel Xeon at 2.10 GHz, GCC 13.3 at -O3, no isolated cores, no frequency control) on SYNTHETIC workloads. They do not use the real Nasdaq day that the reconstruction check uses. Cells are medians over 20 repetitions taken in interleaved rounds, with the min to max range for throughput. The noise floor measured by running one binary against itself is about 20 percent in the median of a single row, so differences smaller than that mean nothing, and absolute values describe this VM only. Both books produced byte-identical event streams on every scenario before any number was taken.
 
 The baseline is a separate minimal std::map plus std::list book (one allocation per order, tree descent per level), not the engine with a part swapped. Throughput comes from batch timing, in which operations overlap in the processor. Per-operation latency comes from timing every operation with serialization, includes about 25 ns of timer cost, and is therefore not comparable with the throughput figure. Both are shown because they say different things, and the engine is not ahead on both in every row.
 
@@ -109,7 +109,7 @@ Nothing below is promised or scheduled.
 3. Revisit the id hash experiments with real order ids (docs/PERFORMANCE.md section 8).
 4. Rerun the benchmarks on bare metal with isolated cores.
 5. Ladder window with recentering, for feeds with a wide intraday range.
-6. Self-trade policy CancelNewest. Calibration of k from data, and a latency model with jitter.
+6. Further self-trade policies (cancel oldest, cancel both). Calibration of k from data, and a latency model with jitter.
 7. Wire the SPSC ring into a parser thread and engine thread pipeline.
 8. Multiple instruments as independent engines. A pip package for the Python module.
 9. CI on macOS, and clang-tidy in CI.
