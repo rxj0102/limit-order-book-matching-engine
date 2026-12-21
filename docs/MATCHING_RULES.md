@@ -25,7 +25,7 @@ A rejected message changes no book state. It emits exactly one Reject event, and
 
 Priority is price first, then arrival order within a price. A trade executes at the price of the resting (maker) order. The aggressor is the incoming order.
 
-Event order for an accepted submit: one `Ack`, then zero or more `Trade`, then at most one `Cancel` (for an unfilled remainder that does not rest).
+Event order for an accepted submit: one `Ack`, then zero or more `Trade`, then at most one `Cancel` (for an unfilled remainder that does not rest, or that self-trade prevention stopped, section 6).
 
 | Type | Behavior |
 |---|---|
@@ -54,7 +54,17 @@ Race cases: a modify of an order that was filled before the modify arrived rejec
 
 ## 6. Self-trade
 
-Config `SelfTradePolicy`. v0.1 implements `Allow`. A trade where taker and maker have the same non-zero owner id sets the self-trade flag in the Trade event. Owner id 0 is the feed and is never flagged. `CancelNewest` is reserved and not implemented.
+Config `SelfTradePolicy`, fixed when the book is constructed. Owner id 0 is the feed: feed orders are never flagged and never prevented.
+
+`Allow` (default): a trade where taker and maker have the same non-zero owner id executes and sets the self-trade flag in the Trade event.
+
+`CancelNewest`: the incoming order trades in priority order until the next resting order it would trade with has the same non-zero owner. It stops there. Its remaining quantity is cancelled with reason `SelfTradePrevention`, whatever its type, and the resting order is not touched. Consequences:
+
+- Trades with other owners ahead of the own order stand.
+- An own order that the incoming order would not have reached has no effect.
+- A FOK order counts only the quantity ahead of the first own order. If that is too little it rejects with `FokNotFillable` and changes nothing.
+- A PostOnly order that would match an own order rejects with `PostOnlyWouldCross`, as with any other order.
+- A modify that is processed as a new order (section 5) follows the same rule: the modified order is cancelled for its remaining quantity.
 
 ## 7. Replay adapter operations
 

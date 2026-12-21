@@ -82,7 +82,7 @@ Only the book code is gated (90 percent lines) in CI; the others are printed. Th
 
     LOBKIT_DIFF_OPS=20000000 ctest --preset release -R Differential
 
-runs 20 million operations per scenario (five scenarios). The default is one million per scenario.
+runs 20 million operations per scenario (eight scenarios, three of them with self-trade prevention on). The default is one million per scenario.
 
 ## Fuzzing
 
@@ -130,6 +130,10 @@ The extension is built with `-fsanitize=address,undefined` (Debug, GCC 13.3, `cm
     ASAN_OPTIONS=detect_leaks=0 LD_PRELOAD="$(g++ -print-file-name=libasan.so) $(g++ -print-file-name=libubsan.so)" PYTHONPATH=build/pysan/python python3 -m pytest python/tests
 
 Result on the Phase 6 code: 32 passed, no sanitizer report. The check that ASan was active: the module imports 26 sanitizer symbols and the runtime printed its init line. This exercises the zero-copy views (they outlive the result name in a test) and the capsule owned buffers. Leak checking (LeakSanitizer, `detect_leaks=0`) is disabled in this run and in the python-sanitizers CI job, because CPython does not free everything at exit and every run would report interpreter allocations. What that leaves uncovered: memory leaks in the bindings themselves, for example a heap buffer that was handed to a capsule and never freed because the capsule destructor did not run, a SimResult kept alive by a reference cycle, or an error path that allocates before throwing. The tests check that views stay valid and that values are correct, not that buffers are released. Use after free, out of bounds access, and undefined behavior are covered; unreleased memory is not. To cover it, run with LeakSanitizer and a suppression file for CPython (`LSAN_OPTIONS=suppressions=lsan.supp`, with entries for the interpreter allocations), or run under valgrind with a Python built with `--without-pymalloc`; neither has been done. CI runs the same steps as above in the python-sanitizers job.
+
+## Run with self-trade prevention
+
+After `CancelNewest` was added, the full mutation list (31 mutants, 200,000 operations per scenario, GCC 13.3, release) gave 29 killed and the same 2 equivalent mutants surviving. Three of the mutants are new and target the prevention rule. The book tests also pass under ASan.
 
 ## Pre-release run of the mutation tool and the fuzz targets
 

@@ -353,6 +353,90 @@ TEST_F(OrdersTest, SelfTradeIsAllowedAndFlaggedForNonFeedOwners) {
   EXPECT_EQ(of_type(EventType::Trade)[0].flags & kTradeSelf, 0);
 }
 
+class PreventionTest : public BookTest {
+ protected:
+  static BookConfig cfg() {
+    BookConfig c = small_cfg();
+    c.self_trade = SelfTradePolicy::CancelNewest;
+    return c;
+  }
+  PreventionTest() : BookTest(cfg()) {}
+
+  void expect_prevented(OrderId id, Qty qty) {
+    const auto c = of_type(EventType::Cancel);
+    ASSERT_EQ(c.size(), 1u);
+    EXPECT_EQ(c[0].id, id);
+    EXPECT_EQ(c[0].qty, qty);
+    EXPECT_EQ(c[0].reason, static_cast<std::uint8_t>(CancelReason::SelfTradePrevention));
+    expect_valid();
+  }
+};
+
+TEST_F(PreventionTest, TradesUpToTheOwnOrderThenCancelsTheRest) {
+  limit(1, Side::Ask, 510, 4, /*owner=*/2);
+  limit(2, Side::Ask, 510, 5, /*owner=*/3);
+  limit(3, Side::Ask, 510, 6, /*owner=*/2);
+  clear();
+  limit(4, Side::Bid, 511, 10, /*owner=*/3);
+  const auto trades = of_type(EventType::Trade);
+  ASSERT_EQ(trades.size(), 1u);
+  EXPECT_EQ(trades[0].other, 1u);
+  EXPECT_EQ(trades[0].qty, 4u);
+  expect_prevented(4, 6);
+  EXPECT_EQ(book().find_order(4), nullptr);
+  EXPECT_EQ(queue(510), (std::vector<OrderId>{2, 3}));
+}
+
+TEST_F(PreventionTest, OwnOrderBehindEnoughQuantityIsNotReached) {
+  limit(1, Side::Ask, 510, 4, /*owner=*/2);
+  limit(2, Side::Ask, 510, 5, /*owner=*/3);
+  clear();
+  limit(4, Side::Bid, 510, 4, /*owner=*/3);
+  EXPECT_EQ(of_type(EventType::Trade).size(), 1u);
+  EXPECT_TRUE(of_type(EventType::Cancel).empty());
+  expect_valid();
+}
+
+TEST_F(PreventionTest, MarketAndIocRemaindersUseThePreventionReason) {
+  limit(1, Side::Bid, 500, 5, /*owner=*/3);
+  clear();
+  market(2, Side::Ask, 7, /*owner=*/3);
+  expect_prevented(2, 7);
+  clear();
+  limit(3, Side::Ask, 500, 7, /*owner=*/3, OrderType::Ioc);
+  expect_prevented(3, 7);
+}
+
+TEST_F(PreventionTest, FokCountsOnlyQuantityAheadOfTheOwnOrder) {
+  limit(1, Side::Ask, 510, 4, /*owner=*/2);
+  limit(2, Side::Ask, 511, 5, /*owner=*/3);
+  limit(3, Side::Ask, 512, 50, /*owner=*/2);
+  clear();
+  limit(4, Side::Bid, 512, 5, /*owner=*/3, OrderType::Fok);
+  ASSERT_EQ(ev().size(), 1u);
+  EXPECT_EQ(ev()[0].reason, static_cast<std::uint8_t>(RejectReason::FokNotFillable));
+  clear();
+  limit(5, Side::Bid, 512, 4, /*owner=*/3, OrderType::Fok);
+  EXPECT_EQ(of_type(EventType::Trade).size(), 1u);
+  expect_valid();
+}
+
+TEST_F(PreventionTest, ModifyIntoOwnOrderCancelsTheModifiedOrder) {
+  limit(1, Side::Ask, 510, 5, /*owner=*/3);
+  limit(2, Side::Bid, 500, 5, /*owner=*/3);
+  clear();
+  modify(2, 510, 8);
+  expect_prevented(2, 8);
+  EXPECT_EQ(book().find_order(2), nullptr);
+  EXPECT_NE(book().find_order(1), nullptr);
+}
+
+TEST_F(PreventionTest, FeedOrdersAreNeverPrevented) {
+  limit(1, Side::Ask, 510, 5, /*owner=*/0);
+  limit(2, Side::Bid, 510, 5, /*owner=*/0);
+  EXPECT_EQ(of_type(EventType::Trade).size(), 1u);
+}
+
 TEST_F(OrdersTest, DescribeIsStable) {
   limit(1, Side::Bid, 500, 10);
   EXPECT_NE(describe(ev()[0]).find("Ack"), std::string::npos);

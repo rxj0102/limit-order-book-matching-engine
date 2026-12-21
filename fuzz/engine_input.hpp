@@ -3,7 +3,7 @@
 // stream. Every byte string is a valid input; the decoder never rejects, so the
 // fuzzer spends its time on the engine and not on a format gate.
 //
-// Layout: byte 0 selects the grid and pool size, then 8 byte records:
+// Layout: byte 0 selects the grid, pool size and self-trade policy, then 8 byte records:
 //   [kind][side/type][owner][tick lo][tick hi][qty][id lo][id hi]
 // Ids come from a 10 bit domain so cancels, modifies and duplicates hit live
 // orders often. High bits of the tick field select off-grid prices on purpose.
@@ -35,6 +35,7 @@ inline Input decode(const std::uint8_t* data, std::size_t size) {
   in.cfg.base_price = g.base;
   in.cfg.num_levels = g.levels;
   in.cfg.max_orders = g.pool;
+  if (sel & 4) in.cfg.self_trade = SelfTradePolicy::CancelNewest;
 
   constexpr std::size_t kRec = 8;
   constexpr std::size_t kMaxOps = 4096;

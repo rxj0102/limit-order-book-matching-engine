@@ -55,6 +55,7 @@ enum class CancelReason : std::uint8_t {
   MarketRemainder,
   FeedReduce,
   FeedDelete,
+  SelfTradePrevention,
 };
 
 // Trade event flag bits.

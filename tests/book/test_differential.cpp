@@ -49,6 +49,14 @@ std::vector<Scenario> scenarios() {
   add("engine ops only", make_cfg(5, 7000, 512, 4096), 404, false);
   // A fat tick and a mid-sized pool with feed ops, different seed again.
   add("wide tick", make_cfg(2500, 2500, 1024, 512), 505, true);
+  // The same streams again with self-trade prevention on.
+  auto prevent = [](BookConfig c) {
+    c.self_trade = SelfTradePolicy::CancelNewest;
+    return c;
+  };
+  add("prevention, roomy pool", prevent(make_cfg(100, 100000, 1024, 16384)), 606, true);
+  add("prevention, tiny pool", prevent(make_cfg(100, 100000, 1024, 24)), 707, true);
+  add("prevention, engine ops only", prevent(make_cfg(5, 7000, 512, 4096)), 808, false);
   return v;
 }
 
@@ -68,6 +76,13 @@ TEST_P(Differential, EngineMatchesReferenceBook) {
   if (wp.n >= 100000) {
     EXPECT_GT(r.trades, wp.n / 40) << "too few trades";
     const BookStats& s = r.stats;
+    if (sc.cfg.self_trade == SelfTradePolicy::CancelNewest) {
+      EXPECT_EQ(r.self_trades, 0u);
+      EXPECT_GT(r.self_prevented, wp.n / 1000) << "too few prevented self trades";
+    } else {
+      EXPECT_GT(r.self_trades, 0u);
+      EXPECT_EQ(r.self_prevented, 0u);
+    }
     for (RejectReason why : {RejectReason::InvalidQty, RejectReason::PriceOutOfBand,
                              RejectReason::DuplicateOrderId, RejectReason::UnknownOrderId,
                              RejectReason::FokNotFillable, RejectReason::PostOnlyWouldCross})
@@ -86,7 +101,7 @@ TEST_P(Differential, EngineMatchesReferenceBook) {
   }
 }
 
-INSTANTIATE_TEST_SUITE_P(Scenarios, Differential, ::testing::Values(0, 1, 2, 3, 4),
+INSTANTIATE_TEST_SUITE_P(Scenarios, Differential, ::testing::Values(0, 1, 2, 3, 4, 5, 6, 7),
                          [](const ::testing::TestParamInfo<std::size_t>& pi) {
                            return "s" + std::to_string(pi.param);
                          });

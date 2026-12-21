@@ -18,9 +18,9 @@
 //     next level
 // It implements the same semantics as lobkit::Book for owner 0 flow and for the engine
 // operations with owner ids. It does NOT implement own order queue rules for feed executes
-// (MATCHING_RULES.md section 9): the benchmarks never mix own orders with feed operations, and
-// bench_book checks that the baseline and the engine produce identical event streams before any
-// number is taken.
+// (MATCHING_RULES.md section 9) or the CancelNewest self-trade policy: the benchmarks never mix own
+// orders with feed operations, and bench_book checks that the baseline and the engine produce
+// identical event streams before any number is taken.
 
 #include <functional>
 #include <list>

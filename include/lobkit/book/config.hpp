@@ -10,8 +10,8 @@
 namespace lobkit {
 
 enum class SelfTradePolicy : std::uint8_t {
-  Allow = 0,  // execute and flag in the Trade event
-  // CancelNewest is reserved for a later release.
+  Allow = 0,     // execute and flag in the Trade event
+  CancelNewest,  // cancel what is left of the incoming order, keep the resting one
 };
 
 struct BookConfig {
@@ -30,6 +30,8 @@ struct BookConfig {
       throw std::invalid_argument("num_levels must be a power of two in [64, 2^24]");
     if (max_orders == 0 || max_orders >= (1u << 30))
       throw std::invalid_argument("max_orders must be in [1, 2^30)");
+    if (self_trade != SelfTradePolicy::Allow && self_trade != SelfTradePolicy::CancelNewest)
+      throw std::invalid_argument("unknown self_trade policy");
     // The whole band must be representable in Price.
     if (tick_size > (INT64_MAX - base_price) / static_cast<Price>(num_levels))
       throw std::invalid_argument("price band overflows int64");

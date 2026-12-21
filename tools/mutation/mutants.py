@@ -19,6 +19,13 @@ AS = "include/lobkit/sim/avellaneda_stoikov.hpp"
 #   suite "sim": the simulator and strategy tests (AS* and Sim*)
 
 MUTANTS = [
+    dict(name="prevention-fok-counts-past-own-order", expect="killed",
+         old="if (sum >= need || pool_[c].owner == owner) return sum;", new="if (sum >= need) return sum;"),
+    dict(name="prevention-also-stops-feed-orders", expect="killed",
+         old="return taker != kFeedOwner && cfg_.self_trade == SelfTradePolicy::CancelNewest;",
+         new="return taker != 65535 && cfg_.self_trade == SelfTradePolicy::CancelNewest;"),
+    dict(name="prevention-only-at-front-of-first-level", expect="killed",
+         old="if (prevent && owner == m.owner) {", new="if (prevent && owner == m.owner && lvl.count == 1) {"),
     dict(name="fifo-insert-at-head", expect="killed",
          old="""      o.prev = lvl.tail;
       pool_[lvl.tail].next = oi;
@@ -31,7 +38,7 @@ MUTANTS = [
     dict(name="post-only-trades-at-equal-price", expect="killed",
          old="best_ask_ != kNil && best_ask_ <= idx)", new="best_ask_ != kNil && best_ask_ < idx)"),
     dict(name="fok-availability-off-by-one", expect="killed",
-         old="available(o.side, idx, o.qty) < o.qty)", new="available(o.side, idx, o.qty) + 1 < o.qty)"),
+         old="fok_available(o.side, o.owner, idx, o.qty) < o.qty)", new="fok_available(o.side, o.owner, idx, o.qty) + 1 < o.qty)"),
     dict(name="feed-execute-never-fills-own", expect="killed",
          old="      if (q_left > 0) {\n        const Qty fill = std::min(o.qty, q_left);\n        emit(EventType::Trade, ts, 0, o.id, px,",
          new="      if (false) {\n        const Qty fill = std::min(o.qty, q_left);\n        emit(EventType::Trade, ts, 0, o.id, px,"),
@@ -44,7 +51,7 @@ MUTANTS = [
          old="if (owner != kFeedOwner && owner == m.owner) flags |= kTradeSelf;",
          new="if (owner == m.owner) flags |= kTradeSelf;"),
     dict(name="market-ack-carries-price", expect="killed",
-         old="o.type == OrderType::Market ? 0 : o.price", new="o.price"),
+         old="emit(EventType::Ack, o.ts, o.id, 0, o.type == OrderType::Market ? 0 : o.price", new="emit(EventType::Ack, o.ts, o.id, 0, o.price"),
     dict(name="ioc-remainder-wrong-reason", expect="killed",
          old="CancelReason::IocRemainder", new="CancelReason::MarketRemainder"),
     dict(name="pool-check-skipped-for-post-only", expect="killed",

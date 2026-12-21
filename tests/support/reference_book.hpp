@@ -61,7 +61,12 @@ class ReferenceBook {
     remove(m.id);
     emit(EventType::Modify, m.ts, m.id, 0, m.new_price, m.new_qty, side, 0, 0);
     const Qty rem = match(side, owner, m.id, m.new_price, true, m.new_qty, m.ts);
-    if (rem > 0) rest(m.id, side, owner, m.new_price, rem);
+    if (rem > 0 && meets_self(side, owner, m.new_price, true)) {
+      emit(EventType::Cancel, m.ts, m.id, 0, m.new_price, rem, side,
+           static_cast<std::uint8_t>(CancelReason::SelfTradePrevention), 0);
+    } else if (rem > 0) {
+      rest(m.id, side, owner, m.new_price, rem);
+    }
   }
 
   // ---- feed operations ----
@@ -256,6 +261,34 @@ class ReferenceBook {
     return sum;
   }
 
+  // CancelNewest: is the next order that would trade one of the owner's own?
+  bool meets_self(Side side, OwnerId owner, Price limit, bool has_limit) {
+    if (cfg_.self_trade != SelfTradePolicy::CancelNewest || owner == kFeedOwner) return false;
+    if (has_limit && !crosses(side, limit)) return false;
+    Ladder& opp = level(opposite(side));
+    if (opp.empty()) return false;
+    const auto& dq = side == Side::Bid ? opp.begin()->second : opp.rbegin()->second;
+    return dq.front().owner == owner;
+  }
+
+  // CancelNewest: lists every order within the limit in priority order, then adds up
+  // the ones ahead of the first own order.
+  std::uint64_t available_before_self(Side side, OwnerId owner, Price price) const {
+    std::vector<Resting> queue;
+    if (side == Side::Bid) {
+      for (const auto& [p, dq] : asks_)
+        if (p <= price) queue.insert(queue.end(), dq.begin(), dq.end());
+    } else {
+      for (auto it = bids_.rbegin(); it != bids_.rend(); ++it)
+        if (it->first >= price) queue.insert(queue.end(), it->second.begin(), it->second.end());
+    }
+    std::uint64_t sum = 0;
+    const auto own = std::find_if(queue.begin(), queue.end(),
+                                  [&](const Resting& r) { return r.owner == owner; });
+    for (auto it = queue.begin(); it != own; ++it) sum += it->qty;
+    return sum;
+  }
+
   // Walks the opposite side best price first, front of queue first.
   Qty match(Side side, OwnerId owner, OrderId id, Price limit, bool has_limit, Qty qty,
             Timestamp ts) {
@@ -267,6 +300,7 @@ class ReferenceBook {
       if (has_limit && (side == Side::Bid ? px > limit : px < limit)) break;
       auto& dq = lv->second;
       while (qty > 0 && !dq.empty()) {
+        if (meets_self(side, owner, limit, has_limit)) return qty;
         Resting& m = dq.front();
         const Qty fill = std::min(qty, m.qty);
         std::uint8_t flags = 0;
@@ -313,14 +347,19 @@ class ReferenceBook {
       reject(o.ts, o.id, RejectReason::PostOnlyWouldCross, o.side, o.price, o.qty);
       return 0;
     }
-    if (o.type == OrderType::Fok && available(o.side, o.price) < o.qty) {
+    const bool prevent = cfg_.self_trade == SelfTradePolicy::CancelNewest && o.owner != kFeedOwner;
+    if (o.type == OrderType::Fok && (prevent ? available_before_self(o.side, o.owner, o.price)
+                                             : available(o.side, o.price)) < o.qty) {
       reject(o.ts, o.id, RejectReason::FokNotFillable, o.side, o.price, o.qty);
       return 0;
     }
     emit(EventType::Ack, o.ts, o.id, 0, is_market ? 0 : o.price, o.qty, o.side,
          static_cast<std::uint8_t>(o.type), 0);
     const Qty rem = match(o.side, o.owner, o.id, o.price, !is_market, o.qty, o.ts);
-    if (rem > 0) {
+    if (rem > 0 && meets_self(o.side, o.owner, o.price, !is_market)) {
+      emit(EventType::Cancel, o.ts, o.id, 0, is_market ? 0 : o.price, rem, o.side,
+           static_cast<std::uint8_t>(CancelReason::SelfTradePrevention), 0);
+    } else if (rem > 0) {
       if (may_rest) {
         rest(o.id, o.side, o.owner, o.price, rem);
       } else if (o.type == OrderType::Ioc) {
